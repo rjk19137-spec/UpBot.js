@@ -78,7 +78,7 @@ export async function activate(e: Env, store: DurableObjectStorage) {
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          redirect: "error",
+          redirect: "manual",
           body: JSON.stringify(params),
           signal: AbortSignal.timeout(5000),
         },
