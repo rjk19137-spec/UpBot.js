@@ -48,7 +48,7 @@ test("scheduled event registers private commands through real Worker fetch and a
   );
   try {
     const db = await mf.getD1Database("DB");
-    for (const sql of ["0001_monitor", "0002_activation"])
+    for (const sql of ["0001_monitor", "0002_activation", "0003_diagnostics"])
       await db.exec(readFileSync("migrations/" + sql + ".sql", "utf8").trim());
     await db.exec(
       "INSERT INTO activation(id,origin,updated) VALUES (1,'https://upbot-js.upbot-js.workers.dev',1)",

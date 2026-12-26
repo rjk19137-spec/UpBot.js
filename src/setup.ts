@@ -1,4 +1,4 @@
-import { globalScopes, menu, chatScope } from "./menus.ts";
+import { globalScopes, menu, chatScope, commands } from "./menus.ts";
 import { owners } from "./core.ts";
 import type { Env } from "./index.ts";
 export async function secret(token: string) {
@@ -11,6 +11,13 @@ export async function secret(token: string) {
     ),
     (v) => v.toString(16).padStart(2, "0"),
   ).join("");
+}
+export async function record(e: Env, event: string, detail: string) {
+  await e.DB.prepare(
+    "INSERT INTO diagnostics(event,detail,stamp) VALUES(?,?,unixepoch()) ON CONFLICT(event) DO UPDATE SET detail=excluded.detail,stamp=excluded.stamp",
+  )
+    .bind(event, detail)
+    .run();
 }
 export type Activation = { origin: string; updated: number };
 // Only a production deployment can create a pending record. No request Host header is trusted.
@@ -66,7 +73,12 @@ export async function activate(e: Env, store: DurableObjectStorage) {
         (id) =>
           ["deleteMyCommands", { scope: chatScope(id) }] as [string, object],
       ),
-    ...ids.map((id) => ["setMyCommands", menu(id)] as [string, object]),
+    ["getMe", {}],
+    ...ids.flatMap((id): [string, object][] => [
+      ["setMyCommands", menu(id)],
+      ["getMyCommands", { scope: chatScope(id) }],
+    ]),
+    ["getWebhookInfo", {}],
   ];
   const end = Math.min(steps.length, current.step + 5);
   while (current.step < end) {
@@ -95,14 +107,53 @@ export async function activate(e: Env, store: DurableObjectStorage) {
     }
     // Telegram may not know an owner's private chat until their first /start.
     const missingChat =
-      method === "setMyCommands" &&
+      ["getMyCommands", "setMyCommands"].includes(method) &&
       [400, 403].includes(data?.error_code) &&
       /chat not found|blocked|deactivated/i.test(data?.description || "");
+    if (method === "getWebhookInfo" && data?.ok) {
+      const info = data.result;
+      await record(
+        e,
+        current.step === 0 ? "before" : "webhook",
+        JSON.stringify({
+          matches: info.url === url,
+          pending: info.pending_update_count,
+          last_error: info.last_error_message?.slice(0, 120),
+          error_at: info.last_error_date,
+          updates: info.allowed_updates,
+        }),
+      );
+    }
+    if (method === "getMe" && data?.ok)
+      await record(e, "bot", data.result.username || "unknown");
+    if (method.endsWith("MyCommands") && method !== "deleteMyCommands") {
+      const n = ids.indexOf(String((params as any).scope.chat_id)) + 1;
+      const match =
+        method === "getMyCommands" &&
+        Array.isArray(data.result) &&
+        data.result.length === commands.length &&
+        commands.every(
+          (x, i) =>
+            x.command === data.result[i]?.command &&
+            x.description === data.result[i]?.description,
+        );
+      await record(
+        e,
+        "menu_" + n,
+        !data.ok
+          ? "unavailable_" + data.error_code
+          : method === "setMyCommands"
+            ? "saved"
+            : match
+              ? "verified"
+              : "mismatch",
+      );
+    }
     if (!data?.ok && !missingChat) return finish("failed_" + method);
     if (
       method === "getWebhookInfo" &&
       data.result.url !== url &&
-      (current.step === 2 || data.result.url)
+      (current.step !== 0 || data.result.url)
     )
       return finish("different_webhook");
     current.step++;

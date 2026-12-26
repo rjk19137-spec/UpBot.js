@@ -1,5 +1,5 @@
 import { menu } from "./menus.ts";
-import { activate, secret } from "./setup.ts";
+import { activate, secret, record } from "./setup.ts";
 import { DurableObject } from "cloudflare:workers";
 import { owners, day, type State } from "./core.ts";
 import { cycle } from "./monitor.ts";
@@ -213,6 +213,8 @@ export class Engine extends DurableObject<Env> {
               save,
             );
             await this.store.put("session", updated);
+            if (j.text?.startsWith("/start") && updated.panel)
+              await record(this.env, "reply", "panel delivered");
             if (
               /^\/start(?:@\w+)?(?:\s|$)/i.test(j.text || "") &&
               updated.panel
@@ -298,10 +300,15 @@ export default {
       !Number.isSafeInteger(u?.update_id) ||
       m?.chat?.type !== "private" ||
       String(m.chat.id) !== id ||
-      !owners(e).includes(id) ||
       (!q && !m.text)
     )
       return ok();
+    if (!owners(e).includes(id)) {
+      if(m.text==="/start") await record(e, "excluded", "Non-owner start rejected").catch(()=>{});
+      return ok();
+    }
+    if (m.text?.startsWith("/start") && !q)
+      await record(e, "start", "accepted");
     await stub(e, id).enqueue({
       key: "u" + u.update_id,
       id,

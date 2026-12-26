@@ -16,12 +16,12 @@ function fixture(t, origin = "https://upbot-js.upbot-js.workers.dev") {
     BOT_TOKEN: "test",
     OWNERS: "12",
     DB: {
-      prepare() {
+      prepare(q) {
         return {
           first: async () => (state.phase === "pending" ? state : null),
           bind: (value) => ({
             run: async () => {
-              state.phase = value;
+              if (q.startsWith("UPDATE activation")) state.phase = value;
             },
           }),
         };
@@ -62,6 +62,7 @@ test("production setup waits for secrets and verifies the webhook once", async (
   env.OWNERS = "12";
   await run();
   await run();
+  await run();
   assert.equal(state.phase, "ready");
   assert.equal(state.url, state.origin + "/telegram");
   assert.deepEqual(state.methods, [
@@ -69,7 +70,10 @@ test("production setup waits for secrets and verifies the webhook once", async (
     "setWebhook",
     "getWebhookInfo",
     ...Array(4).fill("deleteMyCommands"),
+    "getMe",
     "setMyCommands",
+    "getMyCommands",
+    "getWebhookInfo",
   ]);
 });
 test("refuse unrelated webhook", async (t) => {
@@ -99,6 +103,7 @@ test("registration resumes exactly at the interrupted step after a long FloodWai
   state.flood = false;
   await run();
   await run();
+  await run();
   assert.equal(state.phase, "ready");
   assert.deepEqual(state.methods, [
     "getWebhookInfo",
@@ -106,6 +111,9 @@ test("registration resumes exactly at the interrupted step after a long FloodWai
     "setWebhook",
     "getWebhookInfo",
     ...Array(4).fill("deleteMyCommands"),
+    "getMe",
     "setMyCommands",
+    "getMyCommands",
+    "getWebhookInfo",
   ]);
 });

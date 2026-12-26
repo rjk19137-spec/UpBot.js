@@ -1,0 +1,1 @@
+CREATE TABLE diagnostics(event TEXT PRIMARY KEY,detail TEXT NOT NULL,stamp INTEGER NOT NULL);

@@ -107,6 +107,7 @@ test("local Worker, D1 and SQLite alarms", async (t) => {
   t.after(() => mf.dispose());
   const db = await mf.getD1Database("DB");
   await db.exec(readFileSync("migrations/0001_monitor.sql", "utf8").trim());
+  await db.exec(readFileSync("migrations/0003_diagnostics.sql", "utf8").trim());
   const secret = createHash("sha256")
     .update("upbot-webhook:fake")
     .digest("hex");
