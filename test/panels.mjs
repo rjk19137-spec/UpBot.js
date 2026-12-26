@@ -158,7 +158,7 @@ test("homepage links the cached mixed-case bot name only and disables previews",
   const home = await render(db, "home");
   assert.ok(
     home.text.startsWith(
-      '<b><u>UPBOT <a href="https://t.me/Js_UpBot">Up &amp; &lt;Bot&gt;</a></u></b>\n\n<i>',
+      '<b><u>UPBOT</u> <i><a href="https://t.me/Js_UpBot">Up &amp; &lt;Bot&gt;</a></i></b>\n\n<i>',
     ),
   );
   assert.equal(home.link_preview_options.is_disabled, true);

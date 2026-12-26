@@ -359,7 +359,13 @@ function panel(
 ) {
   return {
     text:
-      "<b><u>" + title.toUpperCase() + bot + "</u></b>\n\n<i>" + body + "</i>",
+      "<b><u>" +
+      title.toUpperCase() +
+      "</u>" +
+      bot +
+      "</b>\n\n<i>" +
+      body +
+      "</i>",
     parse_mode: "HTML",
     link_preview_options: { is_disabled: true },
     reply_markup: { inline_keyboard: rows },

@@ -15,7 +15,11 @@ export function profileLink(raw?: string) {
     )
       return "";
     return (
-      ' <a href="https://t.me/' + username + '">' + esc(first_name) + "</a>"
+      ' <i><a href="https://t.me/' +
+      username +
+      '">' +
+      esc(first_name) +
+      "</a></i>"
     );
   } catch {
     return "";
