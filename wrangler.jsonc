@@ -6,7 +6,7 @@
   "workers_dev": true,
   "keep_vars": true,
   "preview_urls": false,
-  "placement": { "region": "aws:ap-northeast-3" },
+  "placement": { "region": "aws:ap-southeast-1" },
   "d1_databases": [
     {
       "binding": "DB",
