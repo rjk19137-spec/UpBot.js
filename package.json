@@ -1,0 +1,19 @@
+{
+  "name": "upbot",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "tsc --noEmit && node --experimental-strip-types --test test/*.mjs",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "webhook": "node scripts/webhook.mjs"
+  },
+  "type": "module",
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1",
+    "prettier": "^3.10.3",
+    "typescript": "5.9",
+    "wrangler": "^4.177.0"
+  }
+}

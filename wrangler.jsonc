@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "upbot",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "placement": { "region": "aws:ap-south-1" },
+  "d1_databases": [{ "binding": "DB", "database_name": "upbot-db" }],
+  "durable_objects": {
+    "bindings": [{ "name": "ENGINE", "class_name": "Engine" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Engine"] }],
+  "triggers": { "crons": ["*/5 * * * *"] },
+}
