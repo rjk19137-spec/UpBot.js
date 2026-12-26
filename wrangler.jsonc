@@ -1,12 +1,19 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "upbot",
+  "name": "upbot-js",
   "main": "src/index.ts",
   "compatibility_date": "2026-06-01",
   "workers_dev": true,
+  "keep_vars": true,
   "preview_urls": false,
   "placement": { "region": "aws:ap-south-1" },
-  "d1_databases": [{ "binding": "DB", "database_name": "upbot-db" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "UpBot",
+      "database_id": "e4aa87e3-56b3-41af-8bdb-e7a5713b6c98",
+    },
+  ],
   "durable_objects": {
     "bindings": [{ "name": "ENGINE", "class_name": "Engine" }],
   },

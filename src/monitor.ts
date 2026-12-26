@@ -80,7 +80,7 @@ export async function cycle(e: Env) {
           if (event === "Recovered" ? c.recovered : c.alerts) {
             const body = [
               event === "Recovered"
-                ? "🟢 Service recovered"
+                ? "✨ 🟢 Service recovered"
                 : "🔴 Service offline" +
                   (event === "Reminder" ? " · Reminder" : ""),
               esc(s.name),
@@ -117,22 +117,26 @@ export async function cycle(e: Env) {
     );
     await db.batch(changes.flat());
   }
-  const a = await db
-    .prepare("SELECT * FROM alerts ORDER BY id LIMIT 1")
-    .first<{
-      id: number;
-      site: number;
-      kind: string;
-      stamp: number;
-      body: string;
-      recipients: string;
-    }>();
+  const a = await db.prepare("SELECT * FROM alerts ORDER BY id LIMIT 1").first<{
+    id: number;
+    site: number;
+    kind: string;
+    stamp: number;
+    body: string;
+    recipients: string;
+  }>();
   if (a) {
     const list: string[] = JSON.parse(a.recipients);
     await Promise.all(
       list
         .slice(0, 5)
-        .map((id) => stub(e, id).enqueue({ key: "a" + a.id, id, alert: a })),
+        .map((id) =>
+          stub(e, id).enqueue({
+            key: "a" + a.id,
+            id,
+            alert: { site: a.site, kind: a.kind, stamp: a.stamp, body: a.body },
+          }),
+        ),
     );
     if (list.length > 5)
       await sql(

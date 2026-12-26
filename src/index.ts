@@ -1,3 +1,5 @@
+import { menu } from "./menus.ts";
+import { activate, secret } from "./setup.ts";
 import { DurableObject } from "cloudflare:workers";
 import { owners, day, type State } from "./core.ts";
 import { cycle } from "./monitor.ts";
@@ -41,6 +43,12 @@ export class Engine extends DurableObject<Env> {
     );
     this.sql.exec("CREATE INDEX IF NOT EXISTS pending ON jobs(done,seq)");
   }
+  async initializeBot() {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      await this.store.put("setup", true);
+      if (!(await this.store.getAlarm())) await this.store.setAlarm(Date.now());
+    });
+  }
   async wake() {
     return this.ctx.blockConcurrencyWhile(async () => {
       await this.store.put("clock", true);
@@ -63,6 +71,7 @@ export class Engine extends DurableObject<Env> {
     });
   }
   async alarm() {
+    if (await this.store.get("setup")) return activate(this.env, this.store);
     if (await this.store.get("clock")) {
       const due = await cycle(this.env);
       await this.ctx.blockConcurrencyWhile(async () => {
@@ -96,15 +105,17 @@ export class Engine extends DurableObject<Env> {
         );
       const api: Api = async (method, params) => {
         const i = index++;
+        if (trace[i]?.until > Date.now()) throw new Wait(trace[i].until);
         if (trace[i]?.uncertain) {
-          if (method === "answerCallbackQuery" || method === "deleteMessages")
-            return 0;
+          if (method === "answerCallbackQuery") return 0;
           throw new Review();
         }
         if (trace[i]?.result !== undefined) return trace[i].result;
         const payload = trace[i]?.payload || {
           ...params,
-          ...(method === "answerCallbackQuery" ? {} : { chat_id: j.id }),
+          ...(["answerCallbackQuery", "setMyCommands"].includes(method)
+            ? {}
+            : { chat_id: j.id }),
         };
         trace[i] = { payload, uncertain: true, method };
         save();
@@ -123,7 +134,7 @@ export class Engine extends DurableObject<Env> {
           res = await r.json();
           if (r.status >= 500) throw new Review();
         } catch {
-          if (method === "answerCallbackQuery" || method === "deleteMessages") {
+          if (method === "answerCallbackQuery") {
             trace[i] = { result: 0 };
             save();
             return 0;
@@ -134,8 +145,9 @@ export class Engine extends DurableObject<Env> {
           const seconds = res.parameters?.retry_after;
           if (!(seconds > 0)) throw new Review();
           trace[i].uncertain = false;
+          trace[i].until = Date.now() + seconds * 1000;
           save();
-          throw new Wait(Date.now() + seconds * 1000);
+          throw new Wait(trace[i].until);
         }
         const result = res.ok
           ? res.result.message_id || 1
@@ -158,7 +170,11 @@ export class Engine extends DurableObject<Env> {
                 .bind(a.site, a.kind)
                 .first<string>("data");
             const d: State = JSON.parse(s || "{}");
-            if ((a.kind === "Recovered" ? d.recovery : d.alert) === a.stamp) {
+            if (
+              a.kind === "Recovered"
+                ? !d.down && d.recovery === a.stamp
+                : d.down && d.alert === a.stamp
+            ) {
               const key = "sent" + a.site;
               if (
                 a.kind === "Recovered" ||
@@ -179,10 +195,15 @@ export class Engine extends DurableObject<Env> {
               }
             }
           } else {
-            const session = (await this.store.get<Session>("session")) || {
-              prompts: [],
-              page: "home",
-            };
+            const session = trace.session ||
+              (await this.store.get<Session>("session")) || {
+                prompts: [],
+                page: "home",
+              };
+            if (!trace.session) {
+              trace.session = session;
+              save();
+            }
             const updated = await handle(
               this.env,
               j,
@@ -192,6 +213,12 @@ export class Engine extends DurableObject<Env> {
               save,
             );
             await this.store.put("session", updated);
+            if (
+              /^\/start(?:@\w+)?(?:\s|$)/i.test(j.text || "") &&
+              updated.panel
+            ) {
+              if (!(await api("setMyCommands", menu(j.id)))) throw new Review();
+            }
           }
         }
       } catch (err) {
@@ -234,17 +261,6 @@ export class Engine extends DurableObject<Env> {
       else await this.store.deleteAlarm();
     });
   }
-}
-export async function secret(token: string) {
-  return Array.from(
-    new Uint8Array(
-      await crypto.subtle.digest(
-        "SHA-256",
-        new TextEncoder().encode("upbot-webhook:" + token),
-      ),
-    ),
-    (v) => v.toString(16).padStart(2, "0"),
-  ).join("");
 }
 export default {
   async fetch(r: Request, e: Env) {
@@ -317,5 +333,13 @@ export default {
       .bind(Date.now())
       .first();
     if (due) await stub(e).wake();
+    if (
+      e.BOT_TOKEN &&
+      owners(e).length &&
+      (await e.DB.prepare(
+        "SELECT 1 FROM activation WHERE id=1 AND state='pending'",
+      ).first())
+    )
+      await stub(e, "setup").initializeBot();
   },
 };

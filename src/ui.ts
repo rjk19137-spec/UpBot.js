@@ -1,3 +1,4 @@
+import { small } from "./menus.ts";
 import {
   day,
   duration,
@@ -12,19 +13,16 @@ import {
 } from "./core.ts";
 import { config } from "./monitor.ts";
 import { stub, type Env, type Job } from "./index.ts";
-export type Session = { panel?: number; prompts: number[]; page: string };
+export type Session = {
+  actions?: string[];
+  panel?: number;
+  prompts: number[];
+  page: string;
+};
 export type Api = (
   method: string,
   payload: Record<string, unknown>,
 ) => Promise<number>;
-const small = (s: string) =>
-  s.replace(
-    /[a-z]/gi,
-    (c) =>
-      Array.from("ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘQʀꜱᴛᴜᴠᴡxʏᴢ")[
-        c.toLowerCase().charCodeAt(0) - 97
-      ],
-  );
 const button = (label: string, callback_data: string) => ({
   text: small(label),
   callback_data,
@@ -390,6 +388,36 @@ async function plan(e: Env, j: Job, s: Session) {
   const [kind, key, suffix = "0"] = page.split(":"),
     id = Number(key);
   const ops: D1PreparedStatement[] = [];
+  if (
+    j.cb &&
+    [
+      "rename",
+      "replace",
+      "pause",
+      "resume",
+      "now",
+      "wake",
+      "remove",
+      "delete",
+    ].includes(kind)
+  ) {
+    const site = await q("SELECT due FROM sites WHERE id=?", id).first<{
+      due: number | null;
+    }>();
+    if (
+      !site ||
+      (["pause", "wake", "now"].includes(kind) && site.due === null) ||
+      (kind === "resume" && site.due !== null)
+    ) {
+      page = site ? "site:" + id + ":" + suffix : "all";
+      return {
+        page,
+        note: "The service has changed. Review its current status.",
+        fresh,
+        panel: await render(db, page),
+      };
+    }
+  }
   if (kind === "save" && fields[key]?.[1].includes(+suffix)) {
     ops.push(q("UPDATE settings SET " + key + "=?", +suffix));
     if (key === "minutes")
@@ -417,7 +445,7 @@ async function plan(e: Env, j: Job, s: Session) {
       ),
     );
     page = "home";
-    note = "✨ Checks queued for active services. Refresh to see results.";
+    note = "✨ Active checks requested. Refresh to see the latest results.";
   } else if (["pause", "resume", "wake", "now", "remove"].includes(kind)) {
     page = "site:" + id + ":" + suffix;
     if (kind === "remove") {
@@ -443,7 +471,10 @@ async function plan(e: Env, j: Job, s: Session) {
         "data",
       );
       const state: State = JSON.parse(d || "{}");
-      if (state.step) note = "Recovery is already in progress.";
+      if (kind === "wake" && !(await config(db)).automatic)
+        note =
+          "Enable automatic recovery in Settings to start a wake sequence.";
+      else if (state.step) note = "Recovery is already in progress.";
       else if ((state.retryAt || 0) > now && kind !== "resume")
         note =
           "The service requested a delay until " + time(state.retryAt) + ".";
@@ -510,7 +541,9 @@ async function plan(e: Env, j: Job, s: Session) {
         page = kind === "add" ? "all" : "site:" + id + ":" + suffix;
         note =
           kind === "add"
-            ? "✨ Added " + lines.length + " service(s)."
+            ? lines.length === 1
+              ? "✨ Service added."
+              : "✨ Added " + lines.length + " services."
             : "✨ Service URL updated.";
       } catch {
         ops.length = 0;
@@ -555,13 +588,12 @@ export async function handle(
     await api("answerCallbackQuery", { callback_query_id: j.cb });
     if (j.mid !== s.panel || !j.action) return s;
     if (!trace.plan && !trace.validated) {
-      const visible = await render(e.DB, s.page);
-      if (
-        !visible.reply_markup.inline_keyboard
+      const visible =
+        s.actions ||
+        (await render(e.DB, s.page)).reply_markup.inline_keyboard
           .flat()
-          .some((b) => b.callback_data === j.action)
-      )
-        return s;
+          .map((b) => b.callback_data);
+      if (!visible.includes(j.action)) return s;
       trace.validated = true;
       save();
     }
@@ -576,19 +608,20 @@ export async function handle(
     mid = await api("sendMessage", panel);
     if (!mid) return s;
   } else if (!(await api("editMessageText", { ...panel, message_id: mid }))) {
-    await api("sendMessage", {
+    const warning = await api("sendMessage", {
       text: "<i>Open /start to restore the control panel.</i>",
       parse_mode: "HTML",
     });
-    return s;
+    return { ...s, prompts: warning ? [...s.prompts, warning] : s.prompts };
   }
-  const retain = !fresh && page === s.page && !j.cb && s.prompts.length < 8;
+  const retain = !fresh && page === s.page;
   const cleanup = [
     ...(fresh && s.panel ? [s.panel] : []),
     ...(retain ? [] : s.prompts),
     ...(!j.cb && j.mid ? [j.mid] : []),
   ];
-  if (cleanup.length) await api("deleteMessages", { message_ids: cleanup });
+  for (let i = 0; i < cleanup.length; i += 100)
+    await api("deleteMessages", { message_ids: cleanup.slice(i, i + 100) });
   const prompts: number[] = retain ? [...s.prompts] : [];
   if (note) {
     const n = await api("sendMessage", {
@@ -597,5 +630,12 @@ export async function handle(
     });
     if (n) prompts.push(n);
   }
-  return { page, panel: mid, prompts };
+  return {
+    page,
+    panel: mid,
+    prompts,
+    actions: panel.reply_markup.inline_keyboard
+      .flat()
+      .map((b: { callback_data: string }) => b.callback_data),
+  };
 }

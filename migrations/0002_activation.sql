@@ -1,0 +1,1 @@
+CREATE TABLE activation(id INTEGER PRIMARY KEY CHECK(id=1), origin TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending', updated INTEGER NOT NULL);

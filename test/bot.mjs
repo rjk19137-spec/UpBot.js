@@ -146,7 +146,13 @@ test("local Worker, D1 and SQLite alarms", async (t) => {
   assert.equal(await send(2, "/start", 3), 204);
   await Promise.all([send(3, "/start"), send(3, "/start")]);
   await until(() => calls.some((x) => x.method === "deleteMessages"));
-  assert.equal(calls.length, 3);
+  await until(() => calls.some((x) => x.method === "setMyCommands"));
+  assert.equal(calls.length, 4);
+  const commandCall = calls.find((x) => x.method === "setMyCommands");
+  assert.deepEqual(commandCall.scope, { type: "chat", chat_id: 1 });
+  assert.equal(commandCall.commands[0].description, "Oᴘᴇɴ ᴅᴀꜱʜʙᴏᴀʀᴅ");
+  for (const x of commandCall.commands)
+    assert.match(x.description, /^[A-Z][^a-zA-Z]+$/);
   assert.ok(calls[1].at - calls[0].at >= 980);
   assert.match(calls[0].text, /^<b><u>UPBOT<\/u><\/b>\n\n<i>/);
   await send(4, "#add");

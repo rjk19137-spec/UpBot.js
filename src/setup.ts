@@ -1,0 +1,117 @@
+import { globalScopes, menu, chatScope } from "./menus.ts";
+import { owners } from "./core.ts";
+import type { Env } from "./index.ts";
+export async function secret(token: string) {
+  return Array.from(
+    new Uint8Array(
+      await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode("upbot-webhook:" + token),
+      ),
+    ),
+    (v) => v.toString(16).padStart(2, "0"),
+  ).join("");
+}
+export type Activation = { origin: string; updated: number };
+// Only a production deployment can create a pending record. No request Host header is trusted.
+export async function activate(e: Env, store: DurableObjectStorage) {
+  const request = await e.DB.prepare(
+    "SELECT origin,updated FROM activation WHERE id=1 AND state='pending'",
+  ).first<Activation>();
+  if (!request || !e.BOT_TOKEN || !owners(e).length) return;
+  const finish = async (state: string) => {
+    await e.DB.prepare(
+      "UPDATE activation SET state=? WHERE id=1 AND origin=? AND updated=?",
+    )
+      .bind(state, request.origin, request.updated)
+      .run();
+    if (state !== "ready") console.warn("Webhook setup", state);
+  };
+  if (!/^https:\/\/upbot-js\.upbot-js\.workers\.dev$/.test(request.origin))
+    return finish("invalid_origin");
+  const url = request.origin + "/telegram",
+    secret_token = await secret(e.BOT_TOKEN);
+  const ids = owners(e).sort();
+  const known = (await store.get<string[]>("known")) || [];
+  const version = request.updated + url + secret_token + ids.join(",");
+
+  const old = await store.get<{ version: string; step: number; until: number }>(
+    "activation",
+  );
+  const current =
+    old?.version === version ? old : { version, step: 0, until: 0 };
+  if (current.until > Date.now()) {
+    await store.setAlarm(current.until);
+    return;
+  }
+  const steps: [string, object][] = [
+    ["getWebhookInfo", {}],
+    [
+      "setWebhook",
+      {
+        url,
+        secret_token,
+        allowed_updates: ["message", "callback_query"],
+        drop_pending_updates: false,
+        max_connections: 4,
+      },
+    ],
+    ["getWebhookInfo", {}],
+    ...globalScopes.map(
+      (type) => ["deleteMyCommands", { scope: { type } }] as [string, object],
+    ),
+    ...known
+      .filter((id) => !ids.includes(id))
+      .map(
+        (id) =>
+          ["deleteMyCommands", { scope: chatScope(id) }] as [string, object],
+      ),
+    ...ids.map((id) => ["setMyCommands", menu(id)] as [string, object]),
+  ];
+  const end = Math.min(steps.length, current.step + 5);
+  while (current.step < end) {
+    const [method, params] = steps[current.step];
+    let data: any;
+    try {
+      const r = await fetch(
+        "https://api.telegram.org/bot" + e.BOT_TOKEN + "/" + method,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          redirect: "error",
+          body: JSON.stringify(params),
+          signal: AbortSignal.timeout(5000),
+        },
+      );
+      data = await r.json();
+    } catch {
+      return finish("review_" + method);
+    }
+    if (data?.error_code === 429 && data.parameters?.retry_after > 0) {
+      current.until = Date.now() + data.parameters.retry_after * 1000;
+      await store.put("activation", current);
+      await store.setAlarm(current.until);
+      return;
+    }
+    // Telegram may not know an owner's private chat until their first /start.
+    const missingChat =
+      method === "setMyCommands" &&
+      [400, 403].includes(data?.error_code) &&
+      /chat not found|blocked|deactivated/i.test(data?.description || "");
+    if (!data?.ok && !missingChat) return finish("failed_" + method);
+    if (
+      method === "getWebhookInfo" &&
+      data.result.url !== url &&
+      (current.step === 2 || data.result.url)
+    )
+      return finish("different_webhook");
+    current.step++;
+    await store.put("activation", current);
+  }
+  if (current.step < steps.length) {
+    await store.setAlarm(Date.now());
+    return;
+  }
+  await finish("ready");
+  await store.put("known", ids);
+}

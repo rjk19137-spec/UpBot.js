@@ -1,13 +1,16 @@
+import { menu, globalScopes } from "../src/menus.ts";
+import { owners } from "../src/core.ts";
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 const token = process.env.BOT_TOKEN;
 const origin = process.argv[2];
 if (
   !token ||
+  !owners(process.env).length ||
   !/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/?$/.test(origin || "")
 ) {
   console.error(
-    "Set BOT_TOKEN privately and run npm run webhook -- https://upbot.YOUR-SUBDOMAIN.workers.dev",
+    "Set OWNERS and BOT_TOKEN privately and run npm run webhook -- https://upbot.YOUR-SUBDOMAIN.workers.dev",
   );
   process.exit(1);
 }
@@ -56,25 +59,10 @@ try {
     max_connections: 4,
   });
   if ((await telegram("getWebhookInfo")).url !== url) throw Error();
-  const list = {
-    start: "Open dashboard",
-    services: "Manage services",
-    online: "Online services",
-    offline: "Offline services",
-    add: "Add services",
-    check: "Check active services",
-    stats: "View statistics",
-    history: "View incident history",
-    settings: "Manage settings",
-    help: "View instructions",
-    cancel: "Return to dashboard",
-  };
-  await telegram("setMyCommands", {
-    commands: Object.entries(list).map(([command, description]) => ({
-      command,
-      description,
-    })),
-  });
+  for (const type of globalScopes)
+    await telegram("deleteMyCommands", { scope: { type } });
+  for (const id of owners(process.env))
+    await telegram("setMyCommands", menu(id));
   console.log(
     "Webhook URL verified and commands registered. Send /start from each owner account.",
   );
