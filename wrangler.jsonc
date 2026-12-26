@@ -10,8 +10,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "UpBot",
-      "database_id": "e4aa87e3-56b3-41af-8bdb-e7a5713b6c98",
+      "database_name": "UpBot-APAC",
+      "database_id": "1675bf75-8e75-4876-9c85-cb5cb330ec56",
     },
   ],
   "durable_objects": {

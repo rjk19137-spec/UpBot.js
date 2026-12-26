@@ -11,7 +11,7 @@ export interface Env extends Record<string, unknown> {
   BOT_TOKEN: string;
 }
 export function stub(e: Env, id = "clock") {
-  return e.ENGINE.get(e.ENGINE.idFromName(id), { locationHint: "apac-ne" });
+  return e.ENGINE.get(e.ENGINE.idFromName(id), { locationHint: "apac-se" });
 }
 export type Job = {
   key: string;
