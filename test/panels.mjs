@@ -27,12 +27,17 @@ const { render, handle } = await import(
   "data:text/javascript;base64," +
     Buffer.from(outputFiles[0].contents).toString("base64")
 );
-function fixture() {
+function fixture(profile) {
   const sql = new DatabaseSync(":memory:");
+  sql.exec(readFileSync("migrations/0003_diagnostics.sql", "utf8"));
   sql.exec(readFileSync("migrations/0001_monitor.sql", "utf8"));
   sql.exec(
     "INSERT INTO sites(name,url,due) VALUES('Test <Bot>','https://example.com',1)",
   );
+  if (profile)
+    sql
+      .prepare("INSERT INTO diagnostics VALUES(?,?,?)")
+      .run("profile", JSON.stringify(profile), 1);
   const db = {
     prepare(q) {
       const stmt = sql.prepare(q);
@@ -147,4 +152,15 @@ test("slash command sends before batch cleanup and keeps previous panel on failu
     ["sendMessage", "sendMessage", "deleteMessages"],
   );
   assert.deepEqual(calls.at(-1).p.message_ids, [80, 70, 71, 81]);
+});
+test("homepage links the cached mixed-case bot name only and disables previews", async () => {
+  const db = fixture({ first_name: "Up & <Bot>", username: "Js_UpBot" });
+  const home = await render(db, "home");
+  assert.ok(
+    home.text.startsWith(
+      '<b><u>UPBOT <a href="https://t.me/Js_UpBot">Up &amp; &lt;Bot&gt;</a></u></b>\n\n<i>',
+    ),
+  );
+  assert.equal(home.link_preview_options.is_disabled, true);
+  assert.ok(!(await render(db, "settings")).text.includes("t.me/"));
 });

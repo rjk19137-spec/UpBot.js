@@ -1,3 +1,4 @@
+import { PROFILE_CRON, istDay, refresh } from "./profile.ts";
 import { menu } from "./menus.ts";
 import { activate, secret, record } from "./setup.ts";
 import { DurableObject } from "cloudflare:workers";
@@ -43,6 +44,17 @@ export class Engine extends DurableObject<Env> {
     );
     this.sql.exec("CREATE INDEX IF NOT EXISTS pending ON jobs(done,seq)");
   }
+  async midnightProfile(time: number) {
+    const day = istDay(time);
+    await this.store.transaction(async (tx) => {
+      if (((await tx.get<number>("lastDay")) ?? -1) >= day) return;
+      const old = await tx.get<{ day: number; due: number }>("daily");
+      if (old && old.day >= day) return;
+      const due = Math.max(Date.now(), old?.due || 0);
+      await tx.put("daily", { day, due });
+      await tx.setAlarm(due);
+    });
+  }
   async initializeBot() {
     await this.ctx.blockConcurrencyWhile(async () => {
       await this.store.put("setup", true);
@@ -71,6 +83,7 @@ export class Engine extends DurableObject<Env> {
     });
   }
   async alarm() {
+    if (await this.store.get("daily")) return refresh(this.env, this.store);
     if (await this.store.get("setup")) return activate(this.env, this.store);
     if (await this.store.get("clock")) {
       const due = await cycle(this.env);
@@ -304,7 +317,8 @@ export default {
     )
       return ok();
     if (!owners(e).includes(id)) {
-      if(m.text==="/start") await record(e, "excluded", "Non-owner start rejected").catch(()=>{});
+      if (m.text === "/start")
+        await record(e, "excluded", "Non-owner start rejected").catch(() => {});
       return ok();
     }
     if (m.text?.startsWith("/start") && !q)
@@ -320,6 +334,11 @@ export default {
     return ok();
   },
   async scheduled(ev: ScheduledController, e: Env) {
+    if (ev.cron === PROFILE_CRON) {
+      if (e.BOT_TOKEN)
+        await stub(e, "profile").midnightProfile(ev.scheduledTime);
+      return;
+    }
     if (ev.scheduledTime % day === 0)
       await e.DB.batch(
         [

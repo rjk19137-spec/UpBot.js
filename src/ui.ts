@@ -1,3 +1,4 @@
+import { profileLink } from "./profile.ts";
 import { small } from "./menus.ts";
 import {
   day,
@@ -63,7 +64,8 @@ export async function render(db: D1Database, page: string) {
   let [kind, arg = "0", suffix = "0"] = page.split(":"),
     id = Number(arg);
   const c = await config(db);
-  let title = "UpBot",
+  let bot = "",
+    title = "UpBot",
     body = "",
     parent = "home";
   const rows: ReturnType<typeof button>[][] = [],
@@ -111,10 +113,11 @@ export async function render(db: D1Database, page: string) {
     row(b("Check all", "check"), b("Statistics", "stats"));
     row(b("History", "history"), b("Settings", "settings"));
     row(b("Help", "help"), b("Refresh", "home"));
-    const pending = await query(
-      "SELECT count(*) AS n FROM review",
-    ).first<number>("n");
-    if (pending) row(b("Delivery review · " + pending, "review"));
+    const summary = await query(
+      "SELECT count(*) AS n,(SELECT detail FROM diagnostics WHERE event='profile') AS profile FROM review",
+    ).first<{ n: number; profile: string }>();
+    bot = profileLink(summary?.profile);
+    if (summary?.n) row(b("Delivery review · " + summary.n, "review"));
   } else if (kind === "review") {
     title = "Delivery review";
     body =
@@ -346,15 +349,17 @@ export async function render(db: D1Database, page: string) {
     }
   }
   if (kind !== "home") row(b("❮❮ Back", parent));
-  return panel(title, body, rows);
+  return panel(title, body, rows, bot);
 }
 function panel(
   title: string,
   body: string,
   rows: ReturnType<typeof button>[][],
+  bot = "",
 ) {
   return {
-    text: "<b><u>" + title.toUpperCase() + "</u></b>\n\n<i>" + body + "</i>",
+    text:
+      "<b><u>" + title.toUpperCase() + bot + "</u></b>\n\n<i>" + body + "</i>",
     parse_mode: "HTML",
     link_preview_options: { is_disabled: true },
     reply_markup: { inline_keyboard: rows },

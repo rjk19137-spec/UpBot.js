@@ -128,15 +128,13 @@ export async function cycle(e: Env) {
   if (a) {
     const list: string[] = JSON.parse(a.recipients);
     await Promise.all(
-      list
-        .slice(0, 5)
-        .map((id) =>
-          stub(e, id).enqueue({
-            key: "a" + a.id,
-            id,
-            alert: { site: a.site, kind: a.kind, stamp: a.stamp, body: a.body },
-          }),
-        ),
+      list.slice(0, 5).map((id) =>
+        stub(e, id).enqueue({
+          key: "a" + a.id,
+          id,
+          alert: { site: a.site, kind: a.kind, stamp: a.stamp, body: a.body },
+        }),
+      ),
     );
     if (list.length > 5)
       await sql(

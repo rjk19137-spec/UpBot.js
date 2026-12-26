@@ -1,3 +1,4 @@
+import { cacheProfile } from "./profile.ts";
 import { globalScopes, menu, chatScope, commands } from "./menus.ts";
 import { owners } from "./core.ts";
 import type { Env } from "./index.ts";
@@ -19,11 +20,15 @@ export async function record(e: Env, event: string, detail: string) {
     .bind(event, detail)
     .run();
 }
-export type Activation = { origin: string; updated: number };
+export type Activation = {
+  cachedBot?: string;
+  origin: string;
+  updated: number;
+};
 // Only a production deployment can create a pending record. No request Host header is trusted.
 export async function activate(e: Env, store: DurableObjectStorage) {
   const request = await e.DB.prepare(
-    "SELECT origin,updated FROM activation WHERE id=1 AND state='pending'",
+    "SELECT origin,updated,(SELECT json_extract(detail,'$.botId') FROM diagnostics WHERE event='profile') AS cachedBot FROM activation WHERE id=1 AND state='pending'",
   ).first<Activation>();
   if (!request || !e.BOT_TOKEN || !owners(e).length) return;
   const finish = async (state: string) => {
@@ -83,6 +88,11 @@ export async function activate(e: Env, store: DurableObjectStorage) {
   const end = Math.min(steps.length, current.step + 5);
   while (current.step < end) {
     const [method, params] = steps[current.step];
+    if (method === "getMe" && request.cachedBot === e.BOT_TOKEN.split(":")[0]) {
+      current.step++;
+      await store.put("activation", current);
+      continue;
+    }
     let data: any;
     try {
       const r = await fetch(
@@ -124,8 +134,10 @@ export async function activate(e: Env, store: DurableObjectStorage) {
         }),
       );
     }
-    if (method === "getMe" && data?.ok)
+    if (method === "getMe" && data?.ok) {
+      await cacheProfile(e, data.result);
       await record(e, "bot", data.result.username || "unknown");
+    }
     if (method.endsWith("MyCommands") && method !== "deleteMyCommands") {
       const n = ids.indexOf(String((params as any).scope.chat_id)) + 1;
       const match =

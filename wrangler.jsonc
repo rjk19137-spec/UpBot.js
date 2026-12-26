@@ -18,5 +18,5 @@
     "bindings": [{ "name": "ENGINE", "class_name": "Engine" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Engine"] }],
-  "triggers": { "crons": ["*/5 * * * *"] },
+  "triggers": { "crons": ["*/5 * * * *", "30 18 * * *"] },
 }

@@ -30,18 +30,24 @@ test("scheduled event registers private commands through real Worker fetch and a
           return new Response(null, { status: 503 });
         }
         const method = r.url.split("/").at(-1),
-          body = await r.json();
+          body = r.body ? await r.json() : {};
         calls.push(method);
         if (method === "setWebhook") url = body.url;
         if (method === "setMyCommands") menus.push(body.scope);
         return Response.json({
           ok: true,
           result:
-            method === "getWebhookInfo"
-              ? { url }
-              : method === "sendMessage"
-                ? { message_id: calls.length }
-                : true,
+            method === "getMe"
+              ? {
+                  first_name:
+                    "Profile " + calls.filter((c) => c === "getMe").length,
+                  username: "Test_Bot",
+                }
+              : method === "getWebhookInfo"
+                ? { url }
+                : method === "sendMessage"
+                  ? { message_id: calls.length }
+                  : true,
         });
       },
     }),
@@ -54,7 +60,10 @@ test("scheduled event registers private commands through real Worker fetch and a
       "INSERT INTO activation(id,origin,updated) VALUES (1,'https://upbot-js.upbot-js.workers.dev',1)",
     );
     const worker = await mf.getWorker();
-    await worker.scheduled({ cron: "*/5 * * * *" });
+    await worker.scheduled({
+      cron: "*/5 * * * *",
+      scheduledTime: Date.UTC(2026, 0, 1, 15, 0),
+    });
     for (let i = 0; i < 25; i++) {
       await delay(300);
       if (
@@ -71,6 +80,23 @@ test("scheduled event registers private commands through real Worker fetch and a
       menus.map((m) => m.chat_id),
       [11, 22, 33],
     );
+    const profile = () =>
+      db
+        .prepare(
+          "SELECT json_extract(detail,'$.first_name') name FROM diagnostics WHERE event='profile'",
+        )
+        .first("name");
+    assert.equal(await profile(), "Profile 1");
+    const midnight = {
+      cron: "30 18 * * *",
+      scheduledTime: Date.UTC(2026, 0, 2, 18, 30),
+    };
+    await worker.scheduled(midnight);
+    await worker.scheduled(midnight);
+    for (let i = 0; i < 25 && (await profile()) !== "Profile 2"; i++)
+      await delay(120);
+    assert.equal(await profile(), "Profile 2");
+    assert.equal(calls.filter((c) => c === "getMe").length, 2);
   } finally {
     await mf.dispose();
   }
