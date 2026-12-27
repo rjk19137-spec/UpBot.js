@@ -1,5 +1,5 @@
 import { profileLink } from "./profile.ts";
-import { small } from "./menus.ts";
+import { heading, small } from "./menus.ts";
 import {
   day,
   duration,
@@ -60,6 +60,9 @@ const names: Record<string, string> = {
   cancel: "home",
 };
 const detail = (id: number) => "site:" + id;
+// Service callbacks carry their list filter and page, even if the site disappears.
+const serviceList = (suffix: string) =>
+  suffix === "0" ? "all" : suffix.replace("-", ":");
 export async function render(db: D1Database, page: string) {
   let [kind, arg = "0", suffix = "0"] = page.split(":"),
     id = Number(arg);
@@ -185,9 +188,7 @@ export async function render(db: D1Database, page: string) {
     const [label, values, unit] = fields[arg];
     title = label;
     body =
-      "Choose a new " +
-      label.toLowerCase() +
-      " setting for all monitored services.";
+      "Choose a value for “" + label + "” to apply to all monitored services.";
     for (let i = 0; i < values.length; i += 3)
       row(
         ...values
@@ -207,7 +208,7 @@ export async function render(db: D1Database, page: string) {
   } else if (kind === "help") {
     title = "Help";
     body =
-      "Use /add to register services and /services to manage them. Use /check for an immediate check or /offline to see failed services.\n\nOpen /settings to adjust recovery and alerts. All times are in IST. Only HTTP 2xx counts as online.";
+      "Use /add to register services and /services to manage them. Use /check for an immediate check or /offline to see failed services.\n\nOpen /settings to adjust recovery and alerts. Check times are shown in IST. Statistics use UTC calendar days. Only HTTP 2xx responses count as online.";
   } else if (kind === "stats" || kind === "history") {
     parent = id ? detail(id) + ":" + suffix : "home";
     const filter = id ? " WHERE site=?" : "",
@@ -244,7 +245,7 @@ export async function render(db: D1Database, page: string) {
     } else {
       title = "Statistics";
       body =
-        "Availability is measured from successful checks by UTC calendar day.\n";
+        "Availability is the percentage of checks that passed. Each day starts at midnight UTC.\n";
       for (const days of [1, 7, 30]) {
         const x = await query(
           "SELECT sum(ok) ok,sum(bad) bad,sum(ms) ms FROM daily WHERE day>=?" +
@@ -283,7 +284,7 @@ export async function render(db: D1Database, page: string) {
     }
   } else {
     const s = await query("SELECT * FROM sites WHERE id=?", id).first<Site>();
-    if (!s) return renderMissing();
+    if (!s) return renderMissing(suffix);
     const d: State = JSON.parse(s.data),
       key = ":" + id + ":" + suffix;
     parent = "site" + key;
@@ -306,7 +307,7 @@ export async function render(db: D1Database, page: string) {
         esc(s.url);
       row(b("Confirm deletion", "remove" + key));
     } else {
-      parent = suffix === "0" ? "all" : suffix.replace("-", ":");
+      parent = serviceList(suffix);
       title = "Service details";
       body =
         "Review the latest health check and manage this service.\n\n" +
@@ -359,23 +360,17 @@ function panel(
 ) {
   return {
     text:
-      "<b><u>" +
-      title.toUpperCase() +
-      "</u>" +
-      bot +
-      "</b>\n\n<i>" +
-      body +
-      "</i>",
+      "<b><u>" + heading(title) + "</u>" + bot + "</b>\n\n<i>" + body + "</i>",
     parse_mode: "HTML",
     link_preview_options: { is_disabled: true },
     reply_markup: { inline_keyboard: rows },
   };
 }
-function renderMissing() {
+function renderMissing(suffix: string) {
   return panel(
     "Unavailable",
     "This service has been removed. Return to the service list to continue.",
-    [[button("❮❮ Back", "all")]],
+    [[button("❮❮ Back", serviceList(suffix))]],
   );
 }
 async function plan(e: Env, j: Job, s: Session) {
@@ -420,7 +415,7 @@ async function plan(e: Env, j: Job, s: Session) {
       (["pause", "wake", "now"].includes(kind) && site.due === null) ||
       (kind === "resume" && site.due !== null)
     ) {
-      page = site ? "site:" + id + ":" + suffix : "all";
+      page = site ? "site:" + id + ":" + suffix : serviceList(suffix);
       return {
         page,
         note: "The service has changed. Review its current status.",
@@ -461,7 +456,7 @@ async function plan(e: Env, j: Job, s: Session) {
     page = "site:" + id + ":" + suffix;
     if (kind === "remove") {
       ops.push(q("DELETE FROM sites WHERE id=?", id));
-      page = suffix === "0" ? "all" : suffix.replace("-", ":");
+      page = serviceList(suffix);
       note = "✨ Service deleted.";
     } else if (kind === "pause") {
       ops.push(
@@ -559,7 +554,9 @@ async function plan(e: Env, j: Job, s: Session) {
       } catch {
         ops.length = 0;
         note =
-          "Send a valid HTTPS URL without a query or credentials. Use up to 20 lines and names of up to 40 characters.";
+          kind === "replace"
+            ? "Send one public HTTPS URL without a name, query parameters or credentials."
+            : "Send up to 20 public HTTPS URLs, one per line, without query parameters or credentials. Optional names can have up to 40 characters.";
       }
     } else
       note =

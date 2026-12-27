@@ -155,9 +155,9 @@ test("local Worker, D1 and SQLite alarms", async (t) => {
   for (const x of commandCall.commands)
     assert.match(x.description, /^[A-Z][^a-zA-Z]+$/);
   assert.ok(calls[1].at - calls[0].at >= 980);
-  assert.match(calls[0].text, /^<b><u>UPBOT<\/u><\/b>\n\n<i>/);
+  assert.match(calls[0].text, /^<b><u>Uᴘʙᴏᴛ<\/u><\/b>\n\n<i>/);
   await send(4, "#add");
-  await until(() => calls.some((x) => x.text?.includes("ADD SERVICES")));
+  await until(() => calls.some((x) => x.text?.includes("Aᴅᴅ ꜱᴇʀᴠɪᴄᴇꜱ")));
   await send(5, "https://a.onrender.com Bot A\nhttps://b.onrender.com Bot B");
   await until(
     async () =>
@@ -165,7 +165,7 @@ test("local Worker, D1 and SQLite alarms", async (t) => {
   );
   assert.equal(checks.length, 2);
   await send(6, "#site:1:all-0");
-  await until(() => calls.some((x) => x.text?.includes("SERVICE DETAILS")));
+  await until(() => calls.some((x) => x.text?.includes("Sᴇʀᴠɪᴄᴇ ᴅᴇᴛᴀɪʟꜱ")));
   await send(7, "#pause");
   await sleep(120);
   await send(8, "#pause:1:all-0");
@@ -195,10 +195,10 @@ test("local Worker, D1 and SQLite alarms", async (t) => {
   );
 
   await send(11, "/settings");
-  await until(() => calls.some((x) => x.text?.includes("SETTINGS")));
+  await until(() => calls.some((x) => x.text?.includes("Sᴇᴛᴛɪɴɢꜱ")));
   panelId = id;
   await send(12, "#set:minutes");
-  await until(() => calls.some((x) => x.text?.includes("CHECK INTERVAL")));
+  await until(() => calls.some((x) => x.text?.includes("Cʜᴇᴄᴋ ɪɴᴛᴇʀᴠᴀʟ")));
   await send(13, "#save:minutes:5");
   await until(
     async () =>
@@ -207,18 +207,18 @@ test("local Worker, D1 and SQLite alarms", async (t) => {
   await send(14, "/services");
   await until(() =>
     calls.some(
-      (x) => x.method === "sendMessage" && x.text?.includes("<u>SERVICES"),
+      (x) => x.method === "sendMessage" && x.text?.includes("<u>Sᴇʀᴠɪᴄᴇꜱ"),
     ),
   );
   panelId = id;
   await send(15, "#site:1:all-0");
   await until(() =>
     calls.some(
-      (x) => x.message_id === panelId && x.text?.includes("SERVICE DETAILS"),
+      (x) => x.message_id === panelId && x.text?.includes("Sᴇʀᴠɪᴄᴇ ᴅᴇᴛᴀɪʟꜱ"),
     ),
   );
   await send(16, "#replace:1:all-0");
-  await until(() => calls.some((x) => x.text?.includes("REPLACE URL")));
+  await until(() => calls.some((x) => x.text?.includes("Rᴇᴘʟᴀᴄᴇ ᴜʀʟ")));
   await send(17, "https://changed.onrender.com/health");
   await until(
     async () =>
@@ -237,7 +237,7 @@ test("local Worker, D1 and SQLite alarms", async (t) => {
       x.reply_markup.inline_keyboard
         .flat()
         .some((b) => b.text.startsWith("❮❮")),
-      !x.text.includes("<u>UPBOT</u>"),
+      !x.text.includes("<u>Uᴘʙᴏᴛ</u>"),
     );
   }
 });

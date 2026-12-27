@@ -14,9 +14,11 @@ const labels = {
 const alphabet = Array.from("ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡxʏᴢ");
 export const small = (s: string) =>
   s.replace(/[a-z]/gi, (c) => alphabet[c.toLowerCase().charCodeAt(0) - 97]);
+export const heading = (label: string) =>
+  label.charAt(0).toUpperCase() + small(label.slice(1));
 export const commands = Object.entries(labels).map(([command, label]) => ({
   command,
-  description: label[0] + small(label.slice(1)),
+  description: heading(label),
 }));
 export const chatScope = (id: string) => ({
   type: "chat",

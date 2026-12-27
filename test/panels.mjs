@@ -69,7 +69,9 @@ test("all panel types use meaningful widths, fixed parent callbacks and styled h
     all: "home",
     "site:1:all-0": "all:0",
     "site:1:Offline-2": "Offline:2",
-    "site:999:all-0": "all",
+    "site:999:all-0": "all:0",
+    "site:999:Offline-2": "Offline:2",
+    "delete:999:Online-1": "Online:1",
   };
   for (const key of [
     "minutes",
@@ -87,7 +89,10 @@ test("all panel types use meaningful widths, fixed parent callbacks and styled h
     pages[key + ":1:all-0"] = "site:1:all-0";
   for (const [page, parent] of Object.entries(pages)) {
     const p = await render(db, page);
-    assert.match(p.text, /^<b><u>[A-Z ]+<\/u><\/b>\n\n<i>[^\n][\s\S]*<\/i>$/);
+    assert.match(
+      p.text,
+      /^<b><u>[A-Z][ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡxʏᴢ ]+<\/u><\/b>\n\n<i>[^\n][\s\S]*<\/i>$/,
+    );
     assert.ok(p.text.split("<i>")[1].split("</i>")[0].length >= 48, page);
     assert.ok(!p.text.includes("<Bot>"));
     const buttons = p.reply_markup.inline_keyboard.flat();
@@ -98,8 +103,11 @@ test("all panel types use meaningful widths, fixed parent callbacks and styled h
       parent ? [parent] : [],
       page,
     );
-    for (const b of buttons)
+    for (const b of buttons) {
       assert.ok(Buffer.byteLength(b.callback_data) <= 64);
+      assert.doesNotMatch(b.text, /[A-Z]/);
+      if (b.callback_data === "add") assert.equal(b.text, "✚ ᴀᴅᴅ ꜱᴇʀᴠɪᴄᴇ");
+    }
   }
 });
 test("same-page refresh keeps prompts and leaving the page edits before cleanup", async () => {
@@ -158,9 +166,52 @@ test("homepage links the cached mixed-case bot name only and disables previews",
   const home = await render(db, "home");
   assert.ok(
     home.text.startsWith(
-      '<b><u>UPBOT</u> <i><a href="https://t.me/Js_UpBot">Up &amp; &lt;Bot&gt;</a></i></b>\n\n<i>',
+      '<b><u>Uᴘʙᴏᴛ</u> <i><a href="https://t.me/Js_UpBot">Up &amp; &lt;Bot&gt;</a></i></b>\n\n<i>',
     ),
   );
   assert.equal(home.link_preview_options.is_disabled, true);
   assert.ok(!(await render(db, "settings")).text.includes("t.me/"));
+});
+test("replacement errors stay on the same panel and describe only one URL", async () => {
+  const calls = [];
+  const session = { page: "replace:1:Offline-2", panel: 80, prompts: [70] };
+  const result = await handle(
+    { DB: fixture() },
+    { id: "1", mid: 81, text: "https://example.com Name" },
+    session,
+    async (method, payload) => {
+      calls.push({ method, payload });
+      return 82;
+    },
+    {},
+    () => {},
+  );
+  assert.equal(result.panel, 80);
+  assert.deepEqual(result.prompts, [70, 82]);
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ["editMessageText", "deleteMessages", "sendMessage"],
+  );
+  assert.deepEqual(calls[1].payload.message_ids, [81]);
+  assert.match(calls[2].payload.text, /^<i>Send one public HTTPS URL.*<\/i>$/);
+});
+test("a stale service action returns to its filtered list without replacing the panel", async () => {
+  const action = "pause:999:Offline-2";
+  const calls = [];
+  const result = await handle(
+    { DB: fixture() },
+    { id: "1", cb: "ok", mid: 80, action },
+    { page: "site:999:Offline-2", panel: 80, prompts: [71], actions: [action] },
+    async (method, payload) => {
+      calls.push({ method, payload });
+      return 82;
+    },
+    {},
+    () => {},
+  );
+  assert.equal(result.page, "Offline:2");
+  assert.equal(result.panel, 80);
+  assert.deepEqual(result.prompts, [82]);
+  assert.equal(calls[1].method, "editMessageText");
+  assert.deepEqual(calls[2].payload.message_ids, [71]);
 });
